@@ -1,7 +1,8 @@
 export interface CSVFileData {
   name: string;
   headers: string[];
-  data: Record<string, number | string>[];
+  columns: Record<string, number[]>;
+  rowCount: number;
   timeKey: string;
 }
 
