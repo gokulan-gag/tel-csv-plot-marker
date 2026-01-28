@@ -78,7 +78,7 @@ const PlotlyChart = React.memo(
         });
     }, [filesData, yColumn, scaling, isInView]);
 
-    const shapes: Partial<Shape>[] = useMemo(() => {
+    const shapes = useMemo(() => {
       const { x0, x1, y0, y1 } = boundingBox;
       if (x0 === "" || x1 === "" || y0 === "" || y1 === "") return [];
 
@@ -92,10 +92,10 @@ const PlotlyChart = React.memo(
           x1: Number(x1),
           y0: Number(y0),
           line: {
-            color: "rgba(255, 0, 0, 1)",
+            color: "red",
             width: 2,
           },
-          fillcolor: "rgba(255, 0, 0, 0.1)",
+          fillcolor: "rgba(0,0,0,0)",
         },
       ];
     }, [boundingBox]);
@@ -107,8 +107,8 @@ const PlotlyChart = React.memo(
         margin: { t: 30, b: 50, l: 60, r: 20 },
         xaxis: { title: { text: "Time (scaled)" } },
         yaxis: { title: { text: `${yColumn} (scaled)` } },
-        shapes: shapes as Shape[],
-        dragmode: "drawrect",
+        dragmode: "zoom",
+        shapes: shapes as Partial<Shape>[],
         legend: { orientation: "h", y: -0.2 },
         // Hovermode 'closest' is faster for scattergl
         hovermode: "closest",
@@ -132,27 +132,24 @@ const PlotlyChart = React.memo(
               config={{
                 responsive: true,
                 scrollZoom: true,
-                modeBarButtonsToAdd: ["drawrect", "eraseshape"],
                 displaylogo: false,
               }}
               onRelayout={(e: PlotRelayoutEvent) => {
-                if (e["shapes[0].x0"] !== undefined) {
+                const updates: Partial<BoundingBox> = {};
+                if (e["xaxis.range[0]"] !== undefined) {
+                  updates.x0 = Number(e["xaxis.range[0]"]).toFixed(2);
+                  updates.x1 = Number(e["xaxis.range[1]"]).toFixed(2);
+                }
+                if (e["yaxis.range[0]"] !== undefined) {
+                  updates.y0 = Number(e["yaxis.range[0]"]).toFixed(2);
+                  updates.y1 = Number(e["yaxis.range[1]"]).toFixed(2);
+                }
+
+                if (Object.keys(updates).length > 0) {
                   onBoundingBoxChange({
-                    x0: Number(e["shapes[0].x0"]).toFixed(4),
-                    x1: Number(e["shapes[0].x1"]).toFixed(4),
-                    y0: Number(e["shapes[0].y0"]).toFixed(4),
-                    y1: Number(e["shapes[0].y1"]).toFixed(4),
+                    ...boundingBox,
+                    ...(updates as BoundingBox),
                   });
-                } else if (e.shapes && e.shapes.length > 0) {
-                  const lastShape = e.shapes[e.shapes.length - 1];
-                  if (lastShape.type === "rect") {
-                    onBoundingBoxChange({
-                      x0: Number(lastShape.x0).toFixed(4),
-                      x1: Number(lastShape.x1).toFixed(4),
-                      y0: Number(lastShape.y0).toFixed(4),
-                      y1: Number(lastShape.y1).toFixed(4),
-                    });
-                  }
                 }
               }}
               className="w-full h-full"
@@ -262,9 +259,6 @@ export default function App() {
           {/* File Upload Section */}
           <div className="lg:col-span-1 bg-white dark:bg-gray-900 p-6 rounded-2xl shadow-sm border border-gray-200 dark:border-gray-800">
             <h2 className="text-lg font-bold mb-4 flex items-center gap-2">
-              <span className="p-1.5 bg-blue-100 dark:bg-blue-900/30 text-blue-600 rounded-lg">
-                📁
-              </span>
               CSV Ingestion
             </h2>
             <div className="flex flex-col gap-4">
@@ -354,9 +348,6 @@ export default function App() {
 
             <div>
               <h2 className="text-lg font-bold mb-4 flex items-center gap-2">
-                <span className="p-1.5 bg-red-100 dark:bg-red-900/30 text-red-600 rounded-lg">
-                  🔲
-                </span>
                 Bounding Box
               </h2>
               <div className="grid grid-cols-2 gap-3">
@@ -397,7 +388,6 @@ export default function App() {
             </div>
           ) : (
             <div className="flex flex-col items-center justify-center py-20 bg-gray-100/50 dark:bg-gray-900/50 rounded-3xl border border-dashed border-gray-300 dark:border-gray-800">
-              <span className="text-4xl mb-4">📊</span>
               <p className="text-gray-500">
                 No data to display. Upload CSV files to generate charts.
               </p>
