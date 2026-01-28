@@ -110,8 +110,7 @@ const PlotlyChart = React.memo(
         dragmode: "zoom",
         shapes: shapes as Partial<Shape>[],
         legend: { orientation: "h", y: -0.2 },
-        // Hovermode 'closest' is faster for scattergl
-        hovermode: "closest",
+        hovermode: "x unified",
       }),
       [yColumn, shapes],
     );
@@ -305,9 +304,6 @@ export default function App() {
           <div className="lg:col-span-2 bg-white dark:bg-gray-900 p-6 rounded-2xl shadow-sm border border-gray-200 dark:border-gray-800 grid grid-cols-1 md:grid-cols-2 gap-8">
             <div>
               <h2 className="text-lg font-bold mb-4 flex items-center gap-2">
-                <span className="p-1.5 bg-indigo-100 dark:bg-indigo-900/30 text-indigo-600 rounded-lg">
-                  ⚖️
-                </span>
                 Axis Scaling
               </h2>
               <div className="flex gap-4">
