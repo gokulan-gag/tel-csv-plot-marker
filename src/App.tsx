@@ -30,11 +30,13 @@ const PlotlyChart = React.memo(
     filesData,
     boundingBox,
     onBoundingBoxChange,
+    visibility,
   }: {
     yColumn: string;
     filesData: CSVFileData[];
     boundingBox: BoundingBox;
     onBoundingBoxChange: (box: BoundingBox) => void;
+    visibility: "all" | "valid" | "invalid";
   }) => {
     const { ref, isInView } = useInView({
       threshold: 0.1,
@@ -56,7 +58,12 @@ const PlotlyChart = React.memo(
       ];
 
       return filesData
-        .filter((file) => file.headers.includes(yColumn))
+        .filter((file) => {
+          if (!file.headers.includes(yColumn)) return false;
+          if (visibility === "valid") return file.isValid;
+          if (visibility === "invalid") return !file.isValid;
+          return true;
+        })
         .map((file, index) => {
           const rawX = file.columns[file.timeKey] || [];
           const rawY = file.columns[yColumn] || [];
@@ -88,7 +95,7 @@ const PlotlyChart = React.memo(
             opacity: file.isValid ? 1 : 0.8,
           } as Data;
         });
-    }, [filesData, yColumn, isInView]);
+    }, [filesData, yColumn, isInView, visibility]);
 
     const shapes = useMemo(() => {
       const { x0, x1, y0, y1 } = boundingBox;
@@ -206,6 +213,9 @@ export default function App() {
   const [boundingBoxes, setBoundingBoxes] = useState<
     Record<string, BoundingBox>
   >({});
+  const [visibility, setVisibility] = useState<"all" | "valid" | "invalid">(
+    "all",
+  );
 
   // State for bounding boxes
 
@@ -291,7 +301,7 @@ export default function App() {
           <p className="text-gray-600 dark:text-gray-400">CSV analysis tool.</p>
         </header>
 
-        <section className="grid grid-cols-1 lg:grid-cols-2 gap-8 mb-12">
+        <section className="grid grid-cols-1 lg:grid-cols-2 gap-8 mb-8">
           {/* File Upload Section */}
           <div className="bg-white dark:bg-gray-900 p-6 rounded-2xl shadow-sm border border-gray-200 dark:border-gray-800">
             <h2 className="text-lg font-bold mb-4 flex items-center gap-2 text-emerald-600 dark:text-emerald-400">
@@ -347,8 +357,9 @@ export default function App() {
           </div>
         </section>
 
+        {/* Files List */}
         {filesData.length > 0 && (
-          <section>
+          <section className="mb-8">
             <div className="bg-white dark:bg-gray-900 p-6 rounded-2xl shadow-sm border border-gray-200 dark:border-gray-800">
               <p className="text-xs font-semibold uppercase text-gray-500 mb-3">
                 Loaded Files:
@@ -376,6 +387,25 @@ export default function App() {
           </section>
         )}
 
+        {/* Visibility Toggler */}
+        <section className="mb-8">
+          <div className="flex ml-auto w-fit bg-gray-100 dark:bg-gray-800 p-1.5 rounded-xl border border-gray-200 dark:border-gray-700">
+            {(["all", "valid", "invalid"] as const).map((mode) => (
+              <button
+                key={mode}
+                onClick={() => setVisibility(mode)}
+                className={`cursor-pointer px-5 py-2 rounded-lg text-xs font-bold transition-all duration-200 capitalize ${
+                  visibility === mode
+                    ? "bg-white dark:bg-gray-700 text-blue-600 dark:text-blue-400 shadow-sm ring-1 ring-gray-200 dark:ring-gray-600"
+                    : "text-gray-500 hover:text-gray-700 dark:hover:text-gray-300"
+                }`}
+              >
+                {mode === "all" ? "Show Both" : `${mode} Only`}
+              </button>
+            ))}
+          </div>
+        </section>
+
         <main>
           {uniqueYColumns.length > 0 ? (
             <div className="grid grid-cols-1 gap-8">
@@ -395,6 +425,7 @@ export default function App() {
                   onBoundingBoxChange={(box) =>
                     handleBoundingBoxChange(col, box)
                   }
+                  visibility={visibility}
                 />
               ))}
             </div>
