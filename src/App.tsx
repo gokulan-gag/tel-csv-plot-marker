@@ -7,7 +7,7 @@ import React, {
 } from "react";
 import Papa from "papaparse";
 import Plot from "react-plotly.js";
-import type { Data, Layout, Shape, PlotRelayoutEvent } from "plotly.js";
+import type { Data, Layout, Shape } from "plotly.js";
 import type { CSVFileData, BoundingBox, Scaling } from "./types";
 
 // Optimization: Use Intersection Observer to only render plots in view
@@ -95,7 +95,8 @@ const PlotlyChart = React.memo(
             color: "red",
             width: 2,
           },
-          fillcolor: "rgba(0,0,0,0)",
+          fillcolor: "rgba(255, 0, 0, 0.1)", // Slight fill to make it more visible
+          layer: "above",
         },
       ];
     }, [boundingBox]);
@@ -111,6 +112,7 @@ const PlotlyChart = React.memo(
         shapes: shapes as Partial<Shape>[],
         legend: { orientation: "h", y: -0.2 },
         hovermode: "x unified",
+        uirevision: "true",
       }),
       [yColumn, shapes],
     );
@@ -118,12 +120,42 @@ const PlotlyChart = React.memo(
     return (
       <div
         ref={ref}
-        className="bg-white dark:bg-gray-800 p-4 rounded-xl shadow-lg mb-6 min-h-[450px]"
+        className="bg-white dark:bg-gray-800 p-6 rounded-2xl shadow-lg mb-8 border border-gray-100 dark:border-gray-700"
       >
-        <h3 className="text-xl font-semibold mb-4 text-gray-800 dark:text-gray-100">
-          {yColumn}
-        </h3>
-        <div className="w-full h-[400px] overflow-hidden rounded-lg border border-gray-200 dark:border-gray-700 flex items-center justify-center bg-gray-50 dark:bg-gray-900/50">
+        <div className="flex flex-col md:flex-row md:items-center justify-between mb-6 gap-4">
+          <h3 className="text-2xl font-bold text-gray-800 dark:text-gray-100">
+            {yColumn}
+          </h3>
+
+          <div className="bg-gray-50 dark:bg-gray-900/50 p-4 rounded-xl border border-gray-200 dark:border-gray-700">
+            <p className="text-xs font-bold uppercase text-gray-500 mb-3">
+              Bounding Box (Plot Marker)
+            </p>
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+              {(["x0", "x1", "y0", "y1"] as const).map((key) => (
+                <div key={key}>
+                  <label className="block text-[10px] font-bold text-gray-400 mb-1 uppercase">
+                    {key}
+                  </label>
+                  <input
+                    type="number"
+                    value={boundingBox[key]}
+                    onChange={(e) =>
+                      onBoundingBoxChange({
+                        ...boundingBox,
+                        [key]: e.target.value,
+                      })
+                    }
+                    className="w-full px-2 py-1.5 text-sm bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-lg focus:ring-2 focus:ring-blue-500 outline-none"
+                    placeholder={key}
+                  />
+                </div>
+              ))}
+            </div>
+          </div>
+        </div>
+
+        <div className="w-full h-[400px] overflow-hidden rounded-xl border border-gray-100 dark:border-gray-700 flex items-center justify-center bg-gray-50 dark:bg-gray-900/50">
           {isInView ? (
             <Plot
               data={data}
@@ -132,24 +164,16 @@ const PlotlyChart = React.memo(
                 responsive: true,
                 scrollZoom: true,
                 displaylogo: false,
+                modeBarButtonsToAdd: ["select2d"],
               }}
-              onRelayout={(e: PlotRelayoutEvent) => {
-                const updates: Partial<BoundingBox> = {};
-                if (e["xaxis.range[0]"] !== undefined) {
-                  updates.x0 = Number(e["xaxis.range[0]"]).toFixed(2);
-                  updates.x1 = Number(e["xaxis.range[1]"]).toFixed(2);
-                }
-                if (e["yaxis.range[0]"] !== undefined) {
-                  updates.y0 = Number(e["yaxis.range[0]"]).toFixed(2);
-                  updates.y1 = Number(e["yaxis.range[1]"]).toFixed(2);
-                }
-
-                if (Object.keys(updates).length > 0) {
-                  onBoundingBoxChange({
-                    ...boundingBox,
-                    ...(updates as BoundingBox),
-                  });
-                }
+              onSelected={(e) => {
+                if (!e || !e.range) return;
+                onBoundingBoxChange({
+                  x0: e.range.x[0].toFixed(2),
+                  x1: e.range.x[1].toFixed(2),
+                  y0: e.range.y[0].toFixed(2),
+                  y1: e.range.y[1].toFixed(2),
+                });
               }}
               className="w-full h-full"
             />
@@ -168,16 +192,12 @@ const PlotlyChart = React.memo(
 export default function App() {
   const [filesData, setFilesData] = useState<CSVFileData[]>([]);
   const [scaling, setScaling] = useState<Scaling>({ x: 1, y: 1 });
-  const [boundingBox, setBoundingBox] = useState<BoundingBox>({
-    x0: "",
-    x1: "",
-    y0: "",
-    y1: "",
-  });
+  const [boundingBoxes, setBoundingBoxes] = useState<
+    Record<string, BoundingBox>
+  >({});
 
   // Use deferred values to keep input fields snappy even with many charts
   const deferredScaling = useDeferredValue(scaling);
-  const deferredBoundingBox = useDeferredValue(boundingBox);
 
   const handleFileUpload = (event: React.ChangeEvent<HTMLInputElement>) => {
     const files = event.target.files;
@@ -237,12 +257,15 @@ export default function App() {
     return Array.from(cols);
   }, [filesData]);
 
-  const handleInputChange = (
-    e: React.ChangeEvent<HTMLInputElement>,
-    key: keyof BoundingBox,
-  ) => {
-    setBoundingBox((prev) => ({ ...prev, [key]: e.target.value }));
-  };
+  const handleBoundingBoxChange = React.useCallback(
+    (col: string, box: BoundingBox) => {
+      setBoundingBoxes((prev) => ({
+        ...prev,
+        [col]: box,
+      }));
+    },
+    [],
+  );
 
   return (
     <div className="min-h-screen bg-gray-50 dark:bg-gray-950 text-gray-900 dark:text-gray-100 p-8">
@@ -301,12 +324,12 @@ export default function App() {
           </div>
 
           {/* Controls Section */}
-          <div className="lg:col-span-2 bg-white dark:bg-gray-900 p-6 rounded-2xl shadow-sm border border-gray-200 dark:border-gray-800 grid grid-cols-1 md:grid-cols-2 gap-8">
-            <div>
+          <div className="lg:col-span-2 bg-white dark:bg-gray-900 p-6 rounded-2xl shadow-sm border border-gray-200 dark:border-gray-800 flex items-center">
+            <div className="w-full">
               <h2 className="text-lg font-bold mb-4 flex items-center gap-2">
-                Axis Scaling
+                Global Axis Scaling
               </h2>
-              <div className="flex gap-4">
+              <div className="flex gap-6">
                 <div className="flex-1">
                   <label className="block text-xs font-medium text-gray-500 mb-1">
                     X-Axis Scale
@@ -341,30 +364,6 @@ export default function App() {
                 </div>
               </div>
             </div>
-
-            <div>
-              <h2 className="text-lg font-bold mb-4 flex items-center gap-2">
-                Bounding Box
-              </h2>
-              <div className="grid grid-cols-2 gap-3">
-                {["x0", "x1", "y0", "y1"].map((key) => (
-                  <div key={key}>
-                    <label className="block text-xs font-medium text-gray-500 mb-1 uppercase text-[10px]">
-                      {key}
-                    </label>
-                    <input
-                      type="number"
-                      value={boundingBox[key as keyof BoundingBox]}
-                      onChange={(e) =>
-                        handleInputChange(e, key as keyof BoundingBox)
-                      }
-                      className="w-full px-3 py-2 bg-gray-50 dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-lg focus:ring-2 focus:ring-blue-500 outline-none"
-                      placeholder={key}
-                    />
-                  </div>
-                ))}
-              </div>
-            </div>
           </div>
         </section>
 
@@ -377,8 +376,17 @@ export default function App() {
                   yColumn={col}
                   filesData={filesData}
                   scaling={deferredScaling}
-                  boundingBox={deferredBoundingBox}
-                  onBoundingBoxChange={setBoundingBox}
+                  boundingBox={
+                    boundingBoxes[col] || {
+                      x0: "",
+                      x1: "",
+                      y0: "",
+                      y1: "",
+                    }
+                  }
+                  onBoundingBoxChange={(box) =>
+                    handleBoundingBoxChange(col, box)
+                  }
                 />
               ))}
             </div>
