@@ -4,6 +4,7 @@ export interface CSVFileData {
   columns: Record<string, number[]>;
   rowCount: number;
   timeKey: string;
+  isValid: boolean;
 }
 
 export interface BoundingBox {
@@ -11,9 +12,4 @@ export interface BoundingBox {
   x1: number | string;
   y0: number | string;
   y1: number | string;
-}
-
-export interface Scaling {
-  x: number;
-  y: number;
 }

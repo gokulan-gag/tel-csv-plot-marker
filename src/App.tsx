@@ -1,14 +1,8 @@
-import React, {
-  useState,
-  useMemo,
-  useEffect,
-  useRef,
-  useDeferredValue,
-} from "react";
+import React, { useState, useMemo, useEffect, useRef } from "react";
 import Papa from "papaparse";
 import Plot from "react-plotly.js";
 import type { Data, Layout, Shape } from "plotly.js";
-import type { CSVFileData, BoundingBox, Scaling } from "./types";
+import type { CSVFileData, BoundingBox } from "./types";
 
 // Optimization: Use Intersection Observer to only render plots in view
 const useInView = (options?: IntersectionObserverInit) => {
@@ -34,13 +28,11 @@ const PlotlyChart = React.memo(
   ({
     yColumn,
     filesData,
-    scaling,
     boundingBox,
     onBoundingBoxChange,
   }: {
     yColumn: string;
     filesData: CSVFileData[];
-    scaling: Scaling;
     boundingBox: BoundingBox;
     onBoundingBoxChange: (box: BoundingBox) => void;
   }) => {
@@ -53,30 +45,50 @@ const PlotlyChart = React.memo(
       // Only calculate data if the chart is in or near view to save CPU
       if (!isInView && filesData.length > 0) return [];
 
+      const invalidPalette = [
+        "#f59e0b", // Amber-500
+        "#f97316", // Orange-500
+        "#f43f5e", // Rose-500
+        "#d946ef", // Fuchsia-500
+        "#06b6d4", // Cyan-500
+        "#8b5cf6", // Violet-500 (distinct from Indigo)
+        "#ec4899", // Pink-500
+      ];
+
       return filesData
         .filter((file) => file.headers.includes(yColumn))
-        .map((file) => {
+        .map((file, index) => {
           const rawX = file.columns[file.timeKey] || [];
           const rawY = file.columns[yColumn] || [];
 
-          // Faster multiplication in loops
           const xValues = new Float64Array(rawX.length);
           const yValues = new Float64Array(rawY.length);
 
           for (let i = 0; i < rawX.length; i++) {
-            xValues[i] = rawX[i] * scaling.x;
-            yValues[i] = rawY[i] * scaling.y;
+            xValues[i] = rawX[i];
+            yValues[i] = rawY[i];
           }
+
+          // Assign a stable color for invalid files based on their index
+          const color = file.isValid
+            ? "#10b981"
+            : invalidPalette[index % invalidPalette.length];
 
           return {
             x: xValues,
             y: yValues,
-            name: file.name,
+            name: `${file.name}${file.isValid ? " (Valid)" : " (Invalid)"}`,
             type: "scattergl",
             mode: "lines",
+            line: {
+              color: color,
+              width: file.isValid ? 2.5 : 1.5,
+              dash: file.isValid ? "solid" : "dash",
+            },
+            opacity: file.isValid ? 1 : 0.8,
           } as Data;
         });
-    }, [filesData, yColumn, scaling, isInView]);
+    }, [filesData, yColumn, isInView]);
 
     const shapes = useMemo(() => {
       const { x0, x1, y0, y1 } = boundingBox;
@@ -95,7 +107,7 @@ const PlotlyChart = React.memo(
             color: "red",
             width: 2,
           },
-          fillcolor: "rgba(255, 0, 0, 0.1)", // Slight fill to make it more visible
+          fillcolor: "rgba(255, 255, 255)",
           layer: "above",
         },
       ];
@@ -106,8 +118,8 @@ const PlotlyChart = React.memo(
         autosize: true,
         height: 400,
         margin: { t: 30, b: 50, l: 60, r: 20 },
-        xaxis: { title: { text: "Time (scaled)" } },
-        yaxis: { title: { text: `${yColumn} (scaled)` } },
+        xaxis: { title: { text: "Time" } },
+        yaxis: { title: { text: yColumn } },
         dragmode: "zoom",
         shapes: shapes as Partial<Shape>[],
         legend: { orientation: "h", y: -0.2 },
@@ -191,15 +203,16 @@ const PlotlyChart = React.memo(
 
 export default function App() {
   const [filesData, setFilesData] = useState<CSVFileData[]>([]);
-  const [scaling, setScaling] = useState<Scaling>({ x: 1, y: 1 });
   const [boundingBoxes, setBoundingBoxes] = useState<
     Record<string, BoundingBox>
   >({});
 
-  // Use deferred values to keep input fields snappy even with many charts
-  const deferredScaling = useDeferredValue(scaling);
+  // State for bounding boxes
 
-  const handleFileUpload = (event: React.ChangeEvent<HTMLInputElement>) => {
+  const handleFileUpload = (
+    event: React.ChangeEvent<HTMLInputElement>,
+    isValid: boolean,
+  ) => {
     const files = event.target.files;
     if (!files) return;
 
@@ -234,6 +247,7 @@ export default function App() {
             columns,
             rowCount: results.data.length,
             timeKey,
+            isValid,
           });
 
           processedCount++;
@@ -277,95 +291,90 @@ export default function App() {
           <p className="text-gray-600 dark:text-gray-400">CSV analysis tool.</p>
         </header>
 
-        <section className="grid grid-cols-1 lg:grid-cols-3 gap-8 mb-12">
+        <section className="grid grid-cols-1 lg:grid-cols-2 gap-8 mb-12">
           {/* File Upload Section */}
-          <div className="lg:col-span-1 bg-white dark:bg-gray-900 p-6 rounded-2xl shadow-sm border border-gray-200 dark:border-gray-800">
-            <h2 className="text-lg font-bold mb-4 flex items-center gap-2">
-              CSV Ingestion
+          <div className="bg-white dark:bg-gray-900 p-6 rounded-2xl shadow-sm border border-gray-200 dark:border-gray-800">
+            <h2 className="text-lg font-bold mb-4 flex items-center gap-2 text-emerald-600 dark:text-emerald-400">
+              <span className="w-2 h-2 rounded-full bg-emerald-500"></span>
+              Valid Files
             </h2>
-            <div className="flex flex-col gap-4">
-              <label className="flex flex-col items-center justify-center w-full h-32 border-2 border-dashed border-gray-300 dark:border-gray-700 rounded-xl cursor-pointer hover:bg-gray-50 dark:hover:bg-gray-800/50 transition-colors">
-                <div className="flex flex-col items-center justify-center pt-5 pb-6">
-                  <p className="mb-2 text-sm text-gray-500 dark:text-gray-400">
-                    <span className="font-semibold">Click to upload</span> or
-                    drag and drop
-                  </p>
-                  <p className="text-xs text-gray-400">
-                    Select multiple CSV files
-                  </p>
-                </div>
-                <input
-                  type="file"
-                  multiple
-                  accept=".csv"
-                  className="hidden"
-                  onChange={handleFileUpload}
-                />
-              </label>
-
-              {filesData.length > 0 && (
-                <div className="mt-4">
-                  <p className="text-xs font-semibold uppercase text-gray-500 mb-2">
-                    Loaded Files:
-                  </p>
-                  <div className="flex flex-wrap gap-2">
-                    {filesData.map((f, i) => (
-                      <span
-                        key={i}
-                        className="px-2 py-1 bg-gray-100 dark:bg-gray-800 rounded-md text-xs border border-gray-200 dark:border-gray-700"
-                      >
-                        {f.name} ({f.rowCount.toLocaleString()} pts)
-                      </span>
-                    ))}
-                  </div>
-                </div>
-              )}
-            </div>
-          </div>
-
-          {/* Controls Section */}
-          <div className="lg:col-span-2 bg-white dark:bg-gray-900 p-6 rounded-2xl shadow-sm border border-gray-200 dark:border-gray-800 flex items-center">
-            <div className="w-full">
-              <h2 className="text-lg font-bold mb-4 flex items-center gap-2">
-                Global Axis Scaling
-              </h2>
-              <div className="flex gap-6">
-                <div className="flex-1">
-                  <label className="block text-xs font-medium text-gray-500 mb-1">
-                    X-Axis Scale
-                  </label>
-                  <input
-                    type="number"
-                    value={scaling.x}
-                    onChange={(e) =>
-                      setScaling((prev) => ({
-                        ...prev,
-                        x: Number(e.target.value),
-                      }))
-                    }
-                    className="w-full px-3 py-2 bg-gray-50 dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-lg focus:ring-2 focus:ring-blue-500 outline-none"
-                  />
-                </div>
-                <div className="flex-1">
-                  <label className="block text-xs font-medium text-gray-500 mb-1">
-                    Y-Axis Scale
-                  </label>
-                  <input
-                    type="number"
-                    value={scaling.y}
-                    onChange={(e) =>
-                      setScaling((prev) => ({
-                        ...prev,
-                        y: Number(e.target.value),
-                      }))
-                    }
-                    className="w-full px-3 py-2 bg-gray-50 dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-lg focus:ring-2 focus:ring-blue-500 outline-none"
-                  />
-                </div>
+            <label className="flex flex-col items-center justify-center w-full h-32 border-2 border-dashed border-emerald-200 dark:border-emerald-900/30 rounded-xl cursor-pointer hover:bg-emerald-50 dark:hover:bg-emerald-900/10 transition-colors">
+              <div className="flex flex-col items-center justify-center pt-5 pb-6 text-center px-4">
+                <p className="mb-2 text-sm text-emerald-700 dark:text-emerald-300">
+                  <span className="font-semibold text-emerald-600">
+                    Upload Valid
+                  </span>{" "}
+                  CSVs
+                </p>
+                <p className="text-[10px] text-emerald-500/70">
+                  Highlighted as solid emerald lines
+                </p>
               </div>
-            </div>
+              <input
+                type="file"
+                multiple
+                accept=".csv"
+                className="hidden"
+                onChange={(e) => handleFileUpload(e, true)}
+              />
+            </label>
+          </div>
+          <div className="bg-white dark:bg-gray-900 p-6 rounded-2xl shadow-sm border border-gray-200 dark:border-gray-800">
+            <h2 className="text-lg font-bold mb-4 flex items-center gap-2 text-red-600 dark:text-red-400">
+              <span className="w-2 h-2 rounded-full bg-red-500"></span>
+              Invalid Files
+            </h2>
+            <label className="flex flex-col items-center justify-center w-full h-32 border-2 border-dashed border-red-200 dark:border-red-900/30 rounded-xl cursor-pointer hover:bg-red-50 dark:hover:bg-red-900/10 transition-colors">
+              <div className="flex flex-col items-center justify-center pt-5 pb-6 text-center px-4">
+                <p className="mb-2 text-sm text-red-700 dark:text-red-300">
+                  <span className="font-semibold text-red-600">
+                    Upload Invalid
+                  </span>{" "}
+                  CSVs
+                </p>
+                <p className="text-[10px] text-red-500/70">
+                  Highlighted as dashed red lines
+                </p>
+              </div>
+              <input
+                type="file"
+                multiple
+                accept=".csv"
+                className="hidden"
+                onChange={(e) => handleFileUpload(e, false)}
+              />
+            </label>
           </div>
         </section>
+
+        {filesData.length > 0 && (
+          <section>
+            <div className="bg-white dark:bg-gray-900 p-6 rounded-2xl shadow-sm border border-gray-200 dark:border-gray-800">
+              <p className="text-xs font-semibold uppercase text-gray-500 mb-3">
+                Loaded Files:
+              </p>
+              <div className="flex flex-col gap-2 max-h-[200px] overflow-y-auto pr-2 custom-scrollbar">
+                {filesData.map((f, i) => (
+                  <div
+                    key={i}
+                    className={`flex items-center justify-between px-3 py-2 rounded-lg text-xs border ${
+                      f.isValid
+                        ? "bg-emerald-50 dark:bg-emerald-900/20 border-emerald-100 dark:border-emerald-800/50 text-emerald-800 dark:text-emerald-200"
+                        : "bg-red-50 dark:bg-red-900/20 border-red-100 dark:border-red-800/50 text-red-800 dark:text-red-200"
+                    }`}
+                  >
+                    <span className="truncate flex-1 font-medium">
+                      {f.name}
+                    </span>
+                    <span className="ml-2 opacity-60 text-[10px] whitespace-nowrap">
+                      {f.rowCount.toLocaleString()} pts
+                    </span>
+                  </div>
+                ))}
+              </div>
+            </div>
+          </section>
+        )}
 
         <main>
           {uniqueYColumns.length > 0 ? (
@@ -375,7 +384,6 @@ export default function App() {
                   key={col}
                   yColumn={col}
                   filesData={filesData}
-                  scaling={deferredScaling}
                   boundingBox={
                     boundingBoxes[col] || {
                       x0: "",
