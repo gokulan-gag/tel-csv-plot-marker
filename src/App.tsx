@@ -3,6 +3,7 @@ import Papa from "papaparse";
 import Plot from "react-plotly.js";
 import type { Data, Layout, Shape } from "plotly.js";
 import type { CSVFileData, BoundingBox } from "./types";
+import { invalidPalette, validPalette } from "./const/plotColors";
 
 // Optimization: Use Intersection Observer to only render plots in view
 const useInView = (options?: IntersectionObserverInit) => {
@@ -47,16 +48,6 @@ const PlotlyChart = React.memo(
       // Only calculate data if the chart is in or near view to save CPU
       if (!isInView && filesData.length > 0) return [];
 
-      const invalidPalette = [
-        "#f59e0b", // Amber-500
-        "#f97316", // Orange-500
-        "#f43f5e", // Rose-500
-        "#d946ef", // Fuchsia-500
-        "#06b6d4", // Cyan-500
-        "#8b5cf6", // Violet-500 (distinct from Indigo)
-        "#ec4899", // Pink-500
-      ];
-
       return filesData
         .filter((file) => {
           if (!file.headers.includes(yColumn)) return false;
@@ -78,7 +69,7 @@ const PlotlyChart = React.memo(
 
           // Assign a stable color for invalid files based on their index
           const color = file.isValid
-            ? "#10b981"
+            ? validPalette
             : invalidPalette[index % invalidPalette.length];
 
           return {
